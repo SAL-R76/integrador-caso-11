@@ -1,6 +1,5 @@
-# integrador-caso-11
-BlueDawg - Sistema de automatización del seguimiento de vacunación veterinaria.
 # BlueDawg
+BlueDawg - Sistema de automatización del seguimiento de vacunación veterinaria.
 
 **Cliente:** Clínica veterinaria.
 
@@ -8,7 +7,7 @@ BlueDawg - Sistema de automatización del seguimiento de vacunación veterinaria
 
 **Caso 11:** Veterinaria.
 
-**Integrante:** [Tu nombre completo]
+**Integrante:** Rosas Vazquez Juan Diego
 
 **Video de demostración:** Pendiente.
 
