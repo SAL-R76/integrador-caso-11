@@ -61,7 +61,8 @@ para los servicios que requiere nuestro caso.
 | MailApp | Servicio o API | Integrado en Apps Script | Enviar recordatorios y reportes | SMTP externo: requiere configuración |
 | LockService | Servicio o API | Integrado en Apps Script | Evitar ejecuciones simultáneas conflictivas | Bloqueos externos: innecesarios |
 | PropertiesService | Servicio o API | Integrado en Apps Script | Almacenar configuraciones del sistema | Configuración fija en el código |
-| clasp | Herramienta de desarrollo | Pendiente de instalación | Exportar el código de Apps Script | Copia manual: mayor riesgo de desactualización |
+| Pieza | tipo | version | funcion
+| Editor de Google Apps Script| Servicio o API| Servicio administrado| Desarrollo y exportacion manual del codigo fuente del manifesto
 | JSON | Formato de datos | RFC 8259 | Configurar el manifiesto del proyecto | YAML: no corresponde al manifiesto requerido |
 
 Los servicios administrados de Google no cuentan con
@@ -101,3 +102,19 @@ las piezas utilizadas en la implementación definitiva.
 - https://developers.google.com/apps-script/reference/mail/mail-app
 - https://www.make.com/pricing
 - https://docs.github.com/en/actions/concepts/billing-and-usage
+
+
+  
+## 8. Evaluación de seguridad de las herramientas de desarrollo
+
+Durante la configuración de clasp 3.4.1 se realizó una auditoría de seguridad mediante npm audit.
+
+Después de aplicar las actualizaciones compatibles, se detectaron siete vulnerabilidades: cinco moderadas y dos altas, asociadas principalmente a las dependencias glob, minimatch y zod.
+
+Se evaluó la actualización de dichas dependencias, pero se determinó que sustituirlas por versiones mayores podría generar incompatibilidades.
+
+Por esta razón, se decidió utilizar temporalmente la exportación manual del código fuente y del manifiesto de Google Apps Script hacia GitHub.
+
+Esta decisión no modifica la arquitectura ni la ejecución automática de BlueDawg en la nube. Su principal desventaja es la necesidad de sincronizar manualmente los cambios del código fuente.
+
+Referencia: https://developers.google.com/apps-script/guides/projects
