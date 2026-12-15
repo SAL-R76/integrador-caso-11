@@ -48,10 +48,7 @@ recordatorios y la generación de reportes mensuales.
   ciclo de vacunación durante el funcionamiento normal.
 - RN11: Las fechas se calcularán utilizando días
   naturales y la zona horaria America/Mexico_City.
-- RN12: Si una ejecución se omite, el primer aviso
-  podrá enviarse posteriormente. El segundo se enviará
-  en una ejecución posterior, cuando falten 3 días o
-  menos y siga sin existir una cita válida.
+- RN12: los avisos omitidos podrán recuperarse hasta el día de vencimiento, pero el segundo aviso requerirá que el primero se haya enviado en una fecha anterior. Así evitaremos enviar ambos el mismo día.
 - RN13: Una cita válida debe corresponder al ciclo
   de vacunación, coincidir con los datos registrados
   del propietario y tener una fecha no transcurrida.
