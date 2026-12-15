@@ -25,6 +25,56 @@ class RepositorioDatos {
     }
   }
 
+  obtenerHoja(nombre) {
+    if (!Object.prototype.hasOwnProperty.call(BD_ESQUEMA, nombre)) {
+      throw new Error('Hoja no contemplada: ' + nombre);
+    }
+    const hoja = this.libro.getSheetByName(nombre);
+    if (!hoja) throw new Error('Falta la hoja ' + nombre + '. Inicializa la base de datos.');
+    this.verificarEncabezados(nombre, hoja);
+    return hoja;
+  }
+
+  leerRegistros(nombre) {
+    const hoja = this.obtenerHoja(nombre);
+    const columnas = BD_ESQUEMA[nombre];
+    const cantidad = hoja.getLastRow() - 1;
+    if (cantidad <= 0) return [];
+    return hoja.getRange(2, 1, cantidad, columnas.length).getValues()
+      .map((valores, i) => ({ ...Object.fromEntries(columnas.map((c, j) => [c, valores[j]])), fila: i + 2 }))
+      .filter(r => columnas.some(c => r[c] !== '' && r[c] !== null));
+  }
+
+  guardarResultados(resultados) {
+    if (!resultados.length) return;
+    const hoja = this.obtenerHoja('Vacunaciones');
+    // Solo se escriben F:H: los datos de entrada A:E quedan intactos.
+    const cantidad = hoja.getLastRow() - 1;
+    const rango = hoja.getRange(2, 6, cantidad, 3);
+    const valores = rango.getValues();
+    for (const r of resultados) {
+      valores[r.fila - 2] = [r.fechaProxima, r.etapaProxima, r.estado];
+    }
+    rango.setValues(valores);
+  }
+
+  registrarErrores(errores) {
+    if (!errores.length) return 0;
+    const hoja = this.obtenerHoja('Errores');
+    const clave = (origen, id, motivo) => JSON.stringify([origen, id, motivo]);
+    const existentes = new Set(this.leerRegistros('Errores').map(r => clave(r.origen, r.id_registro, r.motivo)));
+    const nuevos = [];
+    for (const e of errores) {
+      const k = clave(e.origen, e.id, e.motivo);
+      if (!existentes.has(k)) {
+        nuevos.push([new Date(), e.origen, e.id, e.motivo]);
+        existentes.add(k);
+      }
+    }
+    if (nuevos.length) hoja.getRange(hoja.getLastRow() + 1, 1, nuevos.length, 4).setValues(nuevos);
+    return nuevos.length;
+  }
+
   inicializar() {
     // Revisar primero las hojas existentes, sin borrar ni sobrescribir datos.
     for (const nombre of Object.keys(BD_ESQUEMA)) {
