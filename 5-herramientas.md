@@ -63,7 +63,8 @@ para los servicios que requiere nuestro caso.
 | PropertiesService | Servicio o API | Integrado en Apps Script | Almacenar configuraciones del sistema | Configuración fija en el código |
 | Pieza | tipo | version | funcion
 | Editor de Google Apps Script| Servicio o API| Servicio administrado| Desarrollo y exportacion manual del codigo fuente del manifesto
-| JSON | Formato de datos | RFC 8259 | Configurar el manifiesto del proyecto | YAML: no corresponde al manifiesto requerido |
+| JSON | Formato de datos | RFC 8259 | Configurar el manifiesto del proyecto | YAML: no corresponde al manifiesto requerido | Pieza|Tipo	|Versión	|Función	|Alternativa descartada
+FormApp	|Servicio o API	|Integrado en Apps Script	|Crear formularios y recuperar respuestas.	|API externa de Google Forms: configuración innecesaria.
 
 Los servicios administrados de Google no cuentan con
 una versión local independiente que pueda fijarse.
