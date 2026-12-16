@@ -1,0 +1,213 @@
+// BlueDawg - Módulo 04. Google Forms y citas. No envía correos.
+const BD_FORM_ID = 'BD_FORM_CITAS_ID';
+const BD_LIBRO_ID = 'BD_LIBRO_ID';
+const BD_PREGUNTAS_CITA = {
+  ciclo: 'Identificador de vacunación',
+  correo: 'Correo del propietario',
+  fecha: 'Fecha de cita'
+};
+
+class Cita {
+  constructor(r) {
+    this.idCita = bdTexto(r.id_cita);
+    this.idVacunacion = bdCodigo(r.id_vacunacion);
+    this.correoPropietario = bdTexto(r.correo_propietario).toLowerCase();
+    this.diaCita = bdDiaCivil(r.fecha_cita);
+    this.estado = bdCodigo(r.estado);
+  }
+  esValida(ciclo, hoy) {
+    return this.estado === 'AGENDADA' &&
+      this.idVacunacion === ciclo.vacunacion.idVacunacion &&
+      this.correoPropietario === ciclo.propietario.correo &&
+      this.diaCita !== null && this.diaCita >= hoy;
+  }
+}
+
+class GestorCitas {
+  constructor(repositorio) { this.repositorio = repositorio; }
+
+  tieneCitaValida(ciclo, hoy, citas = this.repositorio.leerRegistros('Citas')) {
+    return citas.some(r => new Cita(r).esValida(ciclo, hoy));
+  }
+
+  // Recibe respuestas simples para separar la lógica de negocio de Google Forms.
+  procesarSolicitudes(solicitudes, resultadoMotor) {
+    const { hoy, ciclos } = resultadoMotor;
+    const activos = new Map(ciclos.map(c => [c.vacunacion.idVacunacion, c]));
+    const citas = this.repositorio.leerRegistros('Citas');
+    const procesadas = new Set(citas.map(r => bdTexto(r.id_cita)));
+    // Una solicitud rechazada es terminal: debe enviarse otra respuesta corregida.
+    for (const e of this.repositorio.leerRegistros('Errores')) {
+      if (e.origen === 'FormularioCitas') procesadas.add(bdTexto(e.id_registro));
+    }
+    const nuevas = [], errores = [];
+    let omitidas = 0;
+    for (const s of solicitudes) {
+      if (!s.id) throw new Error('Respuesta de formulario sin identificador.');
+      const id = 'FORM-' + s.id;
+      if (procesadas.has(id)) { omitidas++; continue; }
+      const cita = new Cita({ id_cita: id, id_vacunacion: s.ciclo,
+        correo_propietario: s.correo, fecha_cita: s.fecha, estado: 'AGENDADA' });
+      const ciclo = activos.get(cita.idVacunacion);
+      let motivo = '';
+      if (!ciclo) motivo = 'Ciclo inexistente, inválido o completado.';
+      else if (cita.correoPropietario !== ciclo.propietario.correo) motivo = 'Correo no coincide con el propietario registrado.';
+      else if (cita.diaCita === null) motivo = 'Fecha de cita inválida; usa AAAA-MM-DD.';
+      else if (cita.diaCita < hoy) motivo = 'La fecha de cita ya transcurrió.';
+      else if (citas.some(r => {
+        const previa = new Cita(r);
+        return previa.esValida(ciclo, hoy) && previa.diaCita === cita.diaCita;
+      })) motivo = 'Ya existe una cita activa para el mismo ciclo y fecha.';
+      if (motivo) {
+        errores.push({ origen: 'FormularioCitas', id, motivo });
+      } else {
+        const registro = { id_cita: id, id_vacunacion: ciclo.vacunacion.idVacunacion,
+          correo_propietario: ciclo.propietario.correo, fecha_cita: bdFechaHoja(cita.diaCita), estado: 'AGENDADA' };
+        nuevas.push(registro);
+        citas.push(registro);
+      }
+      procesadas.add(id);
+    }
+    if (nuevas.length) {
+      const hoja = this.repositorio.obtenerHoja('Citas');
+      const valores = nuevas.map(r => BD_ESQUEMA.Citas.map(k => r[k]));
+      hoja.getRange(hoja.getLastRow() + 1, 1, valores.length, BD_ESQUEMA.Citas.length).setValues(valores);
+    }
+    this.repositorio.registrarErrores(errores);
+    return { aceptadas: nuevas.length, rechazadas: errores.length, omitidas, citas };
+  }
+
+  importarFormulario(formulario, resultadoMotor) {
+    const preguntas = bdItemsCita(formulario);
+    const solicitudes = formulario.getResponses().map(respuesta => {
+      const porItem = new Map(respuesta.getItemResponses().map(r => [r.getItem().getId(), r.getResponse()]));
+      return { id: respuesta.getId(), ciclo: porItem.get(preguntas.ciclo.getId()),
+        correo: porItem.get(preguntas.correo.getId()), fecha: porItem.get(preguntas.fecha.getId()) };
+    });
+    return this.procesarSolicitudes(solicitudes, resultadoMotor);
+  }
+}
+
+function bdItemsCita(formulario) {
+  const items = formulario.getItems();
+  const salida = {};
+  for (const [clave, titulo] of Object.entries(BD_PREGUNTAS_CITA)) {
+    const coincidencias = items.filter(i => i.getTitle() === titulo && i.getType() === FormApp.ItemType.TEXT);
+    if (coincidencias.length !== 1) throw new Error('Formulario: falta o se duplicó la pregunta ' + titulo);
+    salida[clave] = coincidencias[0];
+  }
+  return salida;
+}
+
+function bdConBloqueoCitas(accion) {
+  const bloqueo = LockService.getScriptLock();
+  bloqueo.waitLock(30000);
+  try { const resultado = accion(); SpreadsheetApp.flush(); return resultado; }
+  finally { bloqueo.releaseLock(); }
+}
+
+function bdAbrirFormularioCitas() {
+  const id = PropertiesService.getScriptProperties().getProperty(BD_FORM_ID);
+  if (!id) throw new Error('Primero ejecuta crearFormularioCitas.');
+  return FormApp.openById(id);
+}
+
+function bdRepositorioCitas() {
+  const id = PropertiesService.getScriptProperties().getProperty(BD_LIBRO_ID);
+  if (!id) throw new Error('Primero ejecuta crearFormularioCitas.');
+  return new RepositorioDatos(SpreadsheetApp.openById(id));
+}
+
+// Una sola vez: crea el formulario SIN publicar. Repetir no crea otro formulario.
+function crearFormularioCitas() {
+  return bdConBloqueoCitas(() => {
+    const repo = new RepositorioDatos();
+    repo.obtenerHoja('Citas');
+    const props = PropertiesService.getScriptProperties();
+    const libroAnterior = props.getProperty(BD_LIBRO_ID);
+    if (libroAnterior && libroAnterior !== repo.libro.getId()) throw new Error('La base configurada no coincide con esta hoja.');
+    props.setProperty(BD_LIBRO_ID, repo.libro.getId());
+    let form;
+    const existente = props.getProperty(BD_FORM_ID);
+    if (existente) {
+      form = FormApp.openById(existente);
+      bdItemsCita(form);
+    } else {
+      form = FormApp.create('BlueDawg - Registro de citas de vacunación', false);
+      // Guarda el ID antes de configurar para evitar duplicados si falla algún paso.
+      props.setProperty(BD_FORM_ID, form.getId());
+      form.setDescription('Prototipo académico. Usa únicamente datos ficticios. Ingresa el identificador de vacunación, correo registrado y fecha solicitada.');
+      form.setConfirmationMessage('Solicitud recibida. BlueDawg validará los datos. Este mensaje no confirma disponibilidad de horario.');
+      form.setAllowResponseEdits(false);
+      form.setPublishingSummary(false);
+      form.setLimitOneResponsePerUser(false);
+      form.setCollectEmail(false);
+      form.addTextItem().setTitle(BD_PREGUNTAS_CITA.ciclo).setHelpText('Ejemplo: V001.').setRequired(true);
+      form.addTextItem().setTitle(BD_PREGUNTAS_CITA.correo).setRequired(true)
+        .setValidation(FormApp.createTextValidation().requireTextIsEmail().setHelpText('Ingresa un correo con formato válido.').build());
+      form.addTextItem().setTitle(BD_PREGUNTAS_CITA.fecha).setHelpText('Formato AAAA-MM-DD. Usa una fecha de hoy o posterior.').setRequired(true)
+        .setValidation(FormApp.createTextValidation().requireTextMatchesPattern('^[0-9]{4}-[0-9]{2}-[0-9]{2}$').setHelpText('Usa AAAA-MM-DD.').build());
+    }
+  let destinoId = null;
+
+try {
+  destinoId = form.getDestinationId();
+} catch (error) {
+  if (!String(error.message).includes('no response destination')) {
+    throw error;
+  }
+}
+
+if (!destinoId) {
+  form.setDestination(
+    FormApp.DestinationType.SPREADSHEET,
+    repo.libro.getId()
+  );
+}
+
+if (form.getDestinationId() !== repo.libro.getId()) {
+  throw new Error('El formulario está vinculado a otra hoja.');
+}
+    console.log('Editor del formulario: ' + form.getEditUrl());
+    console.log('Enlace para responder (publica el formulario primero): ' + form.getPublishedUrl());
+    console.log('BlueDawg: formulario preparado. No se enviaron correos.');
+  });
+}
+
+// Instala un único activador de envío para este formulario y esta cuenta.
+function instalarDisparadorCitas() {
+  return bdConBloqueoCitas(() => {
+    const form = bdAbrirFormularioCitas();
+    bdItemsCita(form);
+    const existentes = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'alEnviarCita');
+    if (existentes.some(t => t.getTriggerSourceId() !== form.getId() || t.getEventType() !== ScriptApp.EventType.ON_FORM_SUBMIT)) {
+      throw new Error('Existe un activador alEnviarCita con una fuente distinta. Revísalo antes de continuar.');
+    }
+    if (!existentes.length) ScriptApp.newTrigger('alEnviarCita').forForm(form).onFormSubmit().create();
+    else existentes.slice(1).forEach(t => ScriptApp.deleteTrigger(t));
+    console.log('BlueDawg: activador de formulario preparado.');
+  });
+}
+
+// Activador instalable. Procesa también respuestas anteriores aún no importadas.
+function alEnviarCita(e) {
+  if (!e || !e.source || e.source.getId() !== bdAbrirFormularioCitas().getId()) {
+    throw new Error('Esta función es un activador. Para ejecutar manualmente usa procesarCitas.');
+  }
+  procesarCitas();
+}
+
+// Punto de entrada manual y recuperación de respuestas pendientes.
+function procesarCitas() {
+  return bdConBloqueoCitas(() => {
+    const repo = bdRepositorioCitas();
+    const motor = new MotorVacunacion(repo).procesar();
+    const gestor = new GestorCitas(repo);
+    const r = gestor.importarFormulario(bdAbrirFormularioCitas(), motor);
+    console.log('Citas aceptadas: ' + r.aceptadas);
+    console.log('Solicitudes rechazadas: ' + r.rechazadas);
+    console.log('Respuestas ya procesadas: ' + r.omitidas);
+    for (const c of motor.ciclos) console.log(c.vacunacion.idVacunacion + ' | cita válida: ' + (gestor.tieneCitaValida(c, motor.hoy, r.citas) ? 'SÍ' : 'NO'));
+    console.log('BlueDawg: citas procesadas. No se enviaron correos.');
+  });
+}
