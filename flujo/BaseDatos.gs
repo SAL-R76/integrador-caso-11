@@ -12,8 +12,8 @@ const BD_ESQUEMA = {
 };
 
 class RepositorioDatos {
-  constructor() {
-    this.libro = SpreadsheetApp.getActiveSpreadsheet();
+  constructor(libro = SpreadsheetApp.getActiveSpreadsheet()) {
+    this.libro = libro;
     if (!this.libro) throw new Error('Abre el proyecto vinculado a la hoja de BlueDawg.');
   }
 
