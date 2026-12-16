@@ -54,14 +54,34 @@ Si no hay ciclos válidos se pasa directamente a la evaluación del reporte. Si 
 |---|---|---|
 | 01 | Inicialización de ocho hojas | Preparado para probar |
 | 02 | Datos ficticios | Preparado para probar |
-| 03 | Validación y motor de vacunación | Pendiente |
-| 04 | Gestión de citas | Pendiente |
-| 05 | Notificaciones | Pendiente |
-| 06 | Reportes | Pendiente |
-| 07 | Integración y disparadores definitivos | Pendiente |
+| 03 | Validación y motor de vacunación | Completado |
+| 04 | Gestión de citas | Completado |
+| 05 | Notificaciones | Completado |
+| 06 | Reportes | Completado |
+| 07 | Integración y disparadores definitivos | Completado |
 
 ## 5. Control de versiones y demostración
 
 Cada archivo implementado se copia desde Apps Script a la carpeta `flujo/` del repositorio, junto con el manifiesto real `appsscript.json`. Se registra un commit por cambio. La exportación manual es una decisión provisional documentada en la Misión 5 y su aceptación por el docente queda por confirmar.
 
 La demostración y el enlace al video se incorporarán después de completar las pruebas. Este documento describe el diseño; no acredita todavía la ejecución del flujo completo.
+## 6. Integración definitiva
+
+Se implementaron los siete módulos de BlueDawg.
+
+El proceso diario se ejecuta mediante un activador
+de Google Apps Script entre las 08:00 y las 09:00,
+en la zona horaria America/Mexico_City.
+
+El registro de citas dispone de un segundo activador
+que se ejecuta al recibir respuestas de Google Forms.
+
+Se realizó una demostración automática utilizando
+un nuevo registro ficticio de vacunación, comprobando
+el cálculo de fechas, el envío de un recordatorio,
+la actualización de Google Sheets y la eliminación
+del activador temporal de demostración.
+
+Los correos se envían exclusivamente al destinatario
+de prueba configurado, sin utilizar datos personales
+reales de los propietarios.
